@@ -726,7 +726,8 @@ Read from the environment, then `./.env` (or `MAJORDOMO_ENV_FILE`), then `~/.maj
 <checkout>/.majordomo/
 ├── execution/<execution-id>/
 │   ├── execution.json                     the execution's repo, issue and branches (plugin)
-│   ├── issue.json                         the issue, cached on first use
+│   ├── issue.json                         the issue: fetched on first use, re-fetched by every /spec
+│   │                                      (kept once that spec version is saved); later stages reuse it
 │   ├── state.json                         local versions and their sync state
 │   ├── spec/            spec.md                  review.md  rubric.json
 │   ├── plan/            plan.md                  review.md  rubric.json
