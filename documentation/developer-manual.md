@@ -174,6 +174,15 @@ The CLI and the plugin both accept a Jira key such as `PAY-123`, but neither fet
 - **CLI only:** the agent only gets the key. For anything beyond a trivial task, use a GitHub issue, or be ready to answer the agent's questions and use `/feedback` on the spec.
 - **Plugin only:** Claude asks you to paste the issue's title and description, and uses them like a GitHub issue's.
 
+#### Sub-issues
+
+If the issue is a **sub-issue** (a GitHub sub-issue, or a Jira issue with a parent such as an epic), its **parent issue** is fetched with it, in both the CLI and the plugin. The agent gets the parent's title and description as background only: it is told to work on your issue alone, and the spec names the parent ("Parent issue: #263 -- ..."). The PR that `/raise-pr` opens says `Part of #263`. Only the direct parent is fetched, never the parent's parent.
+
+- **The two are one fetch.** If the issue or its parent can't be fetched (network, an expired token, no access), the command stops with an error that says why, and nothing changes. Fix it and run the command again. This also applies when `/spec` fetches the issue again: it no longer falls back to the copy fetched earlier.
+- **The token must be able to read the parent's repository.** A parent can be in another repository. If your token can't read it, you get `issue #264 has a parent issue that this token can't read; give the token read access to the parent issue's repository, then run again`.
+- **Edits to the parent** are picked up the next time you run `/spec`, like edits to the issue: it says `parent issue 263 has changed since it was last fetched`. The later stages keep the parent the spec was written from. Nothing is marked out of sync.
+- Where issues can't be fetched at all (a Jira key without the Jira settings, a repo host other than GitHub or Bitbucket), nothing changes: the stages run from the issue reference only.
+
 ### 3.2 Step 2: Start an execution
 
 **CLI**
@@ -219,7 +228,7 @@ Ready: execution id 6736023f-fc8c-40de-b0ae-72b199b3b38e, branch sdlc-6736023f-f
 
 **Plugin only:**
 - The branch is checked out in your clone: the existing local branch, `origin/sdlc-<id>` if someone pushed it, or a new branch from `origin/<target-branch>`. It never resets or force-switches, so commit or stash your own work first.
-- For a GitHub issue number, the issue is read with `gh`. If that fails you get `warning: couldn't fetch issue #42 with gh; continuing with the reference only.`, and the spec has only the issue number to go on. Check `gh auth status` and start again.
+- For a GitHub issue number, the issue (and its parent, for a sub-issue) is read from GitHub. If that fails, start stops with `error: couldn't fetch issue 42 (...)` and writes no issue file. Check your sign-in or token and start again.
 
 #### Variations
 
@@ -726,7 +735,7 @@ Read from the environment, then `./.env` (or `MAJORDOMO_ENV_FILE`), then `~/.maj
 <checkout>/.majordomo/
 ├── execution/<execution-id>/
 │   ├── execution.json                     the execution's repo, issue and branches (plugin)
-│   ├── issue.json                         the issue: fetched on first use, re-fetched by every /spec
+│   ├── issue.json                         the issue (and its parent, under "parent", for a sub-issue): fetched on first use, re-fetched by every /spec
 │   │                                      (kept once that spec version is saved); later stages reuse it
 │   ├── state.json                         local versions and their sync state
 │   ├── spec/            spec.md                  review.md  rubric.json
