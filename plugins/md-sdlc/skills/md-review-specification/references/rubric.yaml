@@ -1,0 +1,108 @@
+rubric_name: Specification Quality
+description: >
+  Evaluates the quality of a feature specification produced by the
+  specification skill. Applied by the md-review-specification skill using
+  the review-specification-prompt. Scores feed into the confidence engine.
+
+score_scale:
+  min: 1
+  max: 5
+  labels:
+    1: Poor
+    2: Needs Improvement
+    3: Acceptable
+    4: Good
+    5: Excellent
+
+criteria:
+
+  - id: completeness
+    name: Completeness
+    description: >
+      All mandatory template sections are populated with substantive,
+      non-placeholder content. No required section is absent, empty,
+      or left with a template instruction.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      Check every section defined in the resolved spec template.
+      Placeholder text (e.g. "[describe here]") counts as absent.
+      A section present but with only one vague sentence counts as incomplete.
+
+  - id: testability
+    name: Testability
+    description: >
+      Every functional requirement can be independently verified through
+      a concrete test or acceptance scenario. Requirements use measurable,
+      unambiguous language.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      For each requirement, ask: can a test be written that would definitively
+      pass or fail? Vague qualifiers ("fast", "intuitive", "appropriate") without
+      quantification lower this score. Acceptance scenarios with Given/When/Then
+      structure raise it.
+
+  - id: clarity
+    name: Clarity
+    description: >
+      Language is precise, consistent, and free of jargon, ambiguity, and
+      contradictions. A reader unfamiliar with the codebase can understand
+      the specification without additional context.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Look for: undefined acronyms, contradictory statements, overloaded terms,
+      and passive constructions that obscure responsibility. Clarity is impaired
+      when the same concept is named differently in different sections.
+
+  - id: grounding
+    name: Repository Grounding
+    description: >
+      Entities, terminology, module names, and system boundaries in the
+      specification are consistent with what the repository actually contains.
+      The specification does not invent architecture or domain concepts.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Compare entity names and module references in the specification to the
+      actual repository structure. Invented names or architectures that have
+      no basis in the codebase lower this score.
+
+  - id: assumption_hygiene
+    name: Assumption Hygiene
+    description: >
+      Every assumption is explicitly logged and clearly distinguished from
+      established facts. No assumption is presented as a fact. Open questions
+      are listed separately.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      A specification with no assumptions recorded is suspect — raise this as
+      negative evidence. Assumptions presented as facts (no logging, no
+      qualifier) lower this score significantly.
+
+  - id: scope_control
+    name: Scope Control
+    description: >
+      The specification describes what and why. It does not prescribe
+      implementation detail, technology choices, or code structure unless
+      those are explicit constraints from the user or repository rules.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Implementation detail includes: specific class names, method signatures,
+      database schemas, and algorithm choices. These lower the score unless
+      they are explicitly listed as constraints.
+
+  - id: risk_awareness
+    name: Risk Awareness
+    description: >
+      Risks, constraints, and known unknowns are identified and documented.
+      The specification does not present an unrealistically risk-free picture.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      A risk section with "None identified" in a complex feature is a negative
+      signal. Look for technical risks, dependency risks, and integration risks
+      appropriate to the feature scope.

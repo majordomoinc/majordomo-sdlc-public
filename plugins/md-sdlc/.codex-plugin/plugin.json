@@ -1,0 +1,15 @@
+{
+  "name": "md-sdlc",
+  "description": "Full spec -> plan -> test-case -> implementation -> test-execution pipeline with rubric + engineering review at each stage, for Direct-User mode: /md-sdlc:* commands run each stage, sign in to Majordomo and sync every stage to it.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "MD SDLC",
+    "shortDescription": "MD SDLC",
+    "developerName": "Majordomo Systems",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ]
+  }
+}

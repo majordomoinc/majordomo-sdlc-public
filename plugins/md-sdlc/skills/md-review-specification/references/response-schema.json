@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "md-review-specification — Standalone Review Response Schema",
+  "description": "Shape of the JSON this skill writes to .majordomo/md-review-specification.json. Adapted from Majordomo's internal review-response-schema.json for standalone, non-sandboxed use: no session_id/status-envelope/context/error fields (there is no orchestrating sandbox here), and an added not_available path for when spec.md cannot be located even after asking the user.",
+  "type": "object",
+  "required": ["type", "status", "content", "metrics", "evidence", "metadata"],
+  "properties": {
+    "type": {
+      "const": "review",
+      "description": "Always \"review\"."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["completed", "not_available"],
+      "description": "\"not_available\" means spec.md could not be located even after asking the user for its path. When \"not_available\", metrics MUST be an empty array and metadata.not_available_reason MUST be set — no criterion is scored."
+    },
+    "content": {
+      "type": "string",
+      "description": "Human-readable executive summary (Overall Engineering Assessment, Key Strengths, Key Weaknesses, High Priority Recommendations) when status=completed, or a plain explanation of what was missing when status=not_available. Never mentions confidence or an aggregate score."
+    },
+    "metrics": {
+      "type": "array",
+      "description": "One entry per criterion in references/rubric.yaml, in rubric order. Required to have exactly 7 entries (one per md-specification.yaml criterion) when status=completed; MUST be empty when status=not_available.",
+      "items": { "$ref": "#/$defs/metric" }
+    },
+    "evidence": {
+      "type": "object",
+      "description": "A synthesized, deduplicated positive/negative summary across the whole review — not a restatement of metrics[].evidence. Both arrays MUST be empty when status=not_available.",
+      "required": ["positive", "negative"],
+      "additionalProperties": false,
+      "properties": {
+        "positive": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Synthesized strengths across the whole review, deduplicated. Can be empty ([]) — never padded with a restated criterion score."
+        },
+        "negative": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Synthesized concerns/gaps across the whole review, deduplicated. Can be empty ([]) on a clean review — never invented to avoid an empty array."
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "This skill computes no overall/aggregate result of any kind — every criterion's score stands on its own in metrics; any aggregation is the responsibility of whatever process consumes this JSON, not this skill.",
+      "required": ["artifact_type", "rubric_source", "metric_count"],
+      "properties": {
+        "artifact_type": {
+          "const": "md-specification",
+          "description": "Always \"specification\" for this skill."
+        },
+        "artifact_path": {
+          "type": "string",
+          "description": "Repo-relative path to the spec.md actually reviewed, as resolved during Artifact Discovery. Omit or leave empty when status=not_available."
+        },
+        "review_date": {
+          "type": "string",
+          "description": "Date the review was performed, e.g. \"2026-09-17\"."
+        },
+        "rubric_source": {
+          "type": "string",
+          "const": "references/rubric.yaml",
+          "description": "Path to the bundled rubric actually used, for traceability."
+        },
+        "metric_count": {
+          "type": "integer",
+          "description": "Number of entries in metrics — must equal 7 when status=completed, 0 when status=not_available."
+        },
+        "observation_count": {
+          "type": "integer",
+          "description": "Total observations across all metrics entries."
+        },
+        "evidence_count": {
+          "type": "integer",
+          "description": "Total evidence items across all metrics entries."
+        },
+        "not_available_reason": {
+          "type": "string",
+          "description": "Required when status=not_available: which artifact was missing and why the review could not proceed. Absent when status=completed."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "description": "One rubric criterion's full review result. The full criterion definition (id/metric/weight/description/guidance) is copied verbatim from references/rubric.yaml on every entry, so this JSON never needs a separately-synced copy of the rubric to be interpreted.",
+      "required": ["id", "metric", "weight", "description", "guidance", "score", "observations", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Must exactly match the criterion's `id` field in references/rubric.yaml (e.g. \"completeness\", \"testability\")."
+        },
+        "metric": {
+          "type": "string",
+          "description": "Must exactly match the criterion's `name` field in references/rubric.yaml (e.g. \"Completeness\")."
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "The criterion's weight, copied verbatim from references/rubric.yaml. Exposed for reference only — this skill does not use it to compute an aggregate."
+        },
+        "description": {
+          "type": "string",
+          "description": "Copied verbatim from the criterion's own `description` field in references/rubric.yaml."
+        },
+        "guidance": {
+          "type": "string",
+          "description": "Copied verbatim from the criterion's own `guidance` field in references/rubric.yaml."
+        },
+        "score": {
+          "type": "integer",
+          "enum": [1, 2, 3, 4, 5],
+          "description": "The score for this criterion on the rubric's 1-5 scale. Never normalized, never averaged."
+        },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "What was found, why it matters, the engineering implication."
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Concise, objective, traceable facts backing the observations (e.g. \"FR-003 has no acceptance scenario\")."
+        }
+      }
+    }
+  }
+}

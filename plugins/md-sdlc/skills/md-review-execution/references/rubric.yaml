@@ -1,0 +1,113 @@
+rubric_name: Execution Quality
+description: >
+  Evaluates the end-to-end quality of a completed execution across all SDLC
+  stages: specification, planning, unit test case generation, implementation, and
+  testing. Applied by the md-review-execution skill using the
+  review-execution-prompt. Provides a cross-cutting, lifecycle-level
+  assessment that individual stage rubrics do not cover. Scores feed into the
+  confidence engine.
+
+score_scale:
+  min: 1
+  max: 5
+  labels:
+    1: Poor
+    2: Needs Improvement
+    3: Acceptable
+    4: Good
+    5: Excellent
+
+criteria:
+
+  - id: end_to_end_traceability
+    name: End-to-End Traceability
+    description: >
+      Every specification requirement traces through a plan task and an
+      approved unit test case to an implementation change and a corresponding
+      executed test. The full chain is unbroken for all requirements.
+    weight: 0.25
+    evaluator: LLM
+    guidance: >
+      Trace each requirement in spec.md through plan.md tasks, unit-test-cases.md's
+      named unit test cases, implementation summary file changes, and test report
+      coverage. A broken link at any point is significant negative evidence —
+      including a plan task or approved unit test case with no corresponding
+      implementation/test. Partial coverage is scored proportionally.
+
+  - id: artifact_consistency
+    name: Artifact Consistency
+    description: >
+      Artifacts across stages are internally consistent. Terminology, entity
+      names, scope, and assumptions do not contradict each other across
+      spec.md, plan.md, unit-test-cases.md, implementation-summary.md, and
+      test-report.md.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      Look for: scope differences between spec, plan, and unit-test-cases, entity
+      names that change between stages, assumptions in the spec that are
+      silently violated in the plan, unit test cases, or implementation. Each
+      inconsistency is negative evidence.
+
+  - id: verification_completeness
+    name: Verification Completeness
+    description: >
+      All required verification checks — compilation, linting, static
+      analysis, security (SAST), secret scanning, dependency scanning, unit
+      tests, and coverage — were run and their results are recorded. No
+      verification type is absent without documented justification.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      The implementation summary should record outcomes for each verification
+      type. Missing verification types (e.g. no security scan, no coverage
+      data) lower this score. If a tool was unavailable, this must be
+      documented — an undocumented absence is more negative than a documented one.
+
+  - id: test_pass_gate
+    name: Test Pass Gate
+    description: >
+      Every test in the final, full-suite md-test-execution run passed. This
+      is the last, most authoritative test signal for the execution — the
+      richer, later run performed by md-test-execution.md, distinct from the
+      implementation stage's own earlier, narrower unit-test pass inside the
+      Verification Pipeline (already scored by md-implementation.yaml's
+      functional_correctness).
+    weight: 0.12
+    evaluator: LLM
+    guidance: >
+      Use test-report.md (from md-test-execution.md) as the sole evidence
+      source — not verification-reports/test-report.txt, which
+      md-review-implementation.md already scored. Any failing test in the final
+      run is a score of 1. Skipped tests without documented justification
+      lower the score moderately.
+
+  - id: test_coverage_gate
+    name: Test Coverage Gate
+    description: >
+      Overall coverage from the final, full-suite md-test-execution run meets
+      or exceeds the declared threshold, with no large unaddressed gap in a
+      file central to the feature.
+    weight: 0.08
+    evaluator: LLM
+    guidance: >
+      Use test-report.md's coverage figures (from md-test-execution.md) as the
+      sole evidence source — this is the final, richer measurement, distinct
+      from md-implementation.yaml's own coverage criterion, which scored the
+      Verification Pipeline's earlier, internal run. Coverage below
+      threshold scores 2–3 depending on the gap; a large unaddressed gap in
+      a feature-central file lowers the score further.
+
+  - id: assumption_resolution
+    name: Assumption Resolution
+    description: >
+      Assumptions logged in the specification, plan, and unit test cases were
+      either resolved during execution or explicitly carried forward as
+      known risks. No assumption was silently ignored.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Cross-reference the assumption lists in spec.md, plan.md, and
+      unit-test-cases.md with the implementation summary. An assumption that
+      affects scope or correctness and was not addressed is significant
+      negative evidence.

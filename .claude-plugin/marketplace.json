@@ -1,0 +1,13 @@
+{
+  "name": "majordomo-marketplace",
+  "owner": {
+    "name": "Majordomo Systems"
+  },
+  "plugins": [
+    {
+      "name": "md-sdlc",
+      "source": "./plugins/md-sdlc",
+      "description": "Full spec -> plan -> test-case -> implementation -> test-execution pipeline with rubric + engineering review at each stage, for Direct-User mode: /md-sdlc:* commands run each stage, sign in to Majordomo and sync every stage to it."
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "md-sdlc",
+  "displayName": "MD SDLC",
+  "description": "Full spec -> plan -> test-case -> implementation -> test-execution pipeline with rubric + engineering review at each stage, for Direct-User mode: /md-sdlc:* commands run each stage, sign in to Majordomo and sync every stage to it."
+}

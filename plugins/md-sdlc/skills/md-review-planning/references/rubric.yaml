@@ -1,0 +1,112 @@
+rubric_name: Planning Quality
+description: >
+  Evaluates the quality of an implementation plan produced by the planning skill.
+  Applied by the md-review-planning skill using the md-review-planning prompt.
+  Scores feed into a higher-layer confidence engine — the rubric and the
+  review skill that applies it do not compute confidence themselves.
+
+score_scale:
+  min: 1
+  max: 5
+  labels:
+    1: Poor
+    2: Needs Improvement
+    3: Acceptable
+    4: Good
+    5: Excellent
+
+criteria:
+
+  - id: spec_traceability
+    name: Specification Traceability
+    description: >
+      Every task in the plan is traceable to one or more requirements in the
+      approved specification. No task exists without a specification basis.
+      No approved requirement is unaddressed by any task.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      For each task, identify which spec requirement it satisfies. For each
+      spec requirement, identify which task addresses it. Orphaned tasks and
+      unaddressed requirements both lower this score.
+
+  - id: technical_soundness
+    name: Technical Soundness
+    description: >
+      Technical decisions are grounded in the actual repository architecture,
+      existing patterns, and real dependencies. The plan does not propose
+      changes to files or modules that do not exist or are out of scope.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      Compare file references and module names in the plan to the repository.
+      Plans that reference non-existent files or propose unnecessary rewrites
+      lower this score. Plans that reuse existing infrastructure raise it.
+
+  - id: testing_strategy
+    name: Testing Strategy
+    description: >
+      The plan defines a concrete, high-level testing strategy: which test
+      levels (unit/integration/e2e) the feature needs, which level most of
+      the work belongs at, and any testing infrastructure or fixtures the
+      technical approach requires. Naming individual unit test cases is out of
+      scope here — that is md-unit-test-case-generation.yaml's responsibility, scored
+      separately once md-unit-test-case-generation.md runs as its own stage.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      A testing strategy that says only "write tests" with no test level or
+      infrastructure detail is insufficient. Do not penalize the plan for
+      lacking named unit test cases or a task-by-task test sequence — score only
+      whether the strategy is concrete enough to hand off to unit test case
+      generation.
+
+  - id: task_completeness
+    name: Task Completeness
+    description: >
+      All tasks necessary to implement the specification are present in the
+      plan. No required work is omitted. Tasks are specific, scoped, and
+      actionable.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Vague tasks like "update the service" without specifics lower this score.
+      Tasks must be granular enough for a developer to start work immediately
+      without additional decomposition.
+
+  - id: dependency_order
+    name: Dependency and Sequencing
+    description: >
+      Tasks are sequenced in dependency order. A task that depends on another
+      appears after it. Dependencies between tasks are made explicit where
+      they exist.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Look for tasks that would fail if executed before a prerequisite. An
+      unordered flat list of tasks when dependencies clearly exist lowers
+      this score.
+
+  - id: risk_and_rollback
+    name: Risk and Rollback
+    description: >
+      Risks introduced by the implementation are identified. Rollback or
+      mitigation approaches are defined for significant risks.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      A plan for a complex feature with no identified risks is a negative
+      signal. Migration risks, integration risks, and data risks are
+      particularly important to surface.
+
+  - id: scope_discipline
+    name: Scope Discipline
+    description: >
+      The plan does not introduce scope beyond what is present in or clearly
+      implied by the approved specification. Any additions are explicitly
+      flagged.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Compare plan tasks against spec requirements. Tasks with no matching
+      requirement that are not flagged as additions lower this score.

@@ -1,0 +1,173 @@
+rubric_name: Implementation Quality
+description: >
+  Evaluates the complete implementation artifact produced by the
+  implementation skill — not source code alone. Applied by the
+  md-review-implementation skill using the md-review-implementation prompt.
+  Consumes the approved specification, approved plan, implementation
+  summary, generated source files, generated unit tests, the final
+  verification reports (compiler, lint, static analysis, security, secret
+  scan, dependency scan, coverage, test), the repository, repository
+  standards, and project context. Scores feed into a higher-layer
+  confidence engine — the rubric and the review skill that applies it do
+  not compute confidence themselves.
+
+score_scale:
+  min: 1
+  max: 5
+  labels:
+    1: Poor
+    2: Needs Improvement
+    3: Acceptable
+    4: Good
+    5: Excellent
+
+criteria:
+
+  - id: specification_compliance
+    name: Specification Compliance
+    description: >
+      The implementation satisfies the functional and non-functional
+      requirements in the approved specification. Acceptance criteria and
+      success criteria from spec.md are demonstrably met.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Trace each requirement (FR-xxx, NFR-xxx) and success criterion
+      (SC-xxx) in spec.md to concrete evidence in the generated source,
+      tests, or implementation summary. Requirements with no traceable
+      implementation lower this score. Requirements silently reinterpreted
+      or narrowed are negative evidence.
+
+  - id: plan_compliance
+    name: Plan Compliance
+    description: >
+      The implementation covers the tasks approved in plan.md and does not
+      introduce changes beyond that scope. No unrelated refactoring or
+      silent scope expansion is present.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Compare the implementation summary's Generated Files/Generated Unit
+      Tests against plan.md's task list. Files changed with no
+      corresponding task, or tasks marked complete with no matching change,
+      are negative evidence.
+
+  - id: functional_correctness
+    name: Functional Correctness
+    description: >
+      The code compiles without errors and behaves as intended. The
+      compiler report and test report confirm the implementation works as
+      described.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Use compiler-report.txt and test-report.txt as primary evidence. A
+      compiler FAIL is a score of 1. Failing tests lower the score
+      proportionally to how many and how central they are to acceptance
+      criteria. Do not re-run or re-derive these results — read them as
+      given.
+
+  - id: verification_health
+    name: Verification Health
+    description: >
+      The Verification Pipeline's stages (lint, static analysis, security,
+      secrets, dependencies) passed cleanly or with only documented,
+      justified exceptions, per the final verification reports.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Use lint-report.txt, static-analysis-report.txt,
+      security-report.txt, secret-scan-report.txt, and
+      dependency-scan-report.txt as evidence. Unresolved errors or
+      undocumented skips lower this score. A stage recorded as SKIPPED
+      with a documented reason (tool unavailable) is neutral, not
+      negative, per verification-pipeline.md §7.3.
+
+  - id: security
+    name: Security
+    description: >
+      No unresolved critical or high severity findings from the security
+      (SAST) or secret scan. Sensitive data and credentials are handled
+      safely.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Use security-report.txt and secret-scan-report.txt as primary
+      evidence. Any unresolved critical/high finding or confirmed secret
+      results in a score of 1. Medium findings lower the score
+      moderately. If these reports are missing entirely, record it as
+      negative evidence.
+
+  - id: test_quality
+    name: Test Quality
+    description: >
+      Generated unit tests are meaningful, exercise acceptance criteria,
+      and follow the test-driven development order described in plan.md.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Use test-report.txt and the generated test files as evidence. Tests
+      that only assert trivial conditions, or that duplicate coverage
+      without adding assertion value, lower this score. Use the
+      implementation summary's Autonomous Repair Summary and Generated Unit
+      Tests sections to confirm tests were written before or alongside the
+      corresponding implementation change.
+
+  - id: coverage
+    name: Coverage
+    description: >
+      Overall coverage meets or exceeds the threshold declared in
+      `.majordomo/memory/rules.md` (default 80%), per the final coverage
+      report.
+    weight: 0.08
+    evaluator: LLM
+    guidance: >
+      Use coverage-report.txt as the sole evidence source. Coverage at or
+      above threshold with no large per-file gaps scores highest. Coverage
+      below threshold, or a large unaddressed gap in a file central to the
+      feature, lowers the score.
+
+  - id: repository_conformance
+    name: Repository Conformance
+    description: >
+      Generated code follows the repository's existing naming, formatting,
+      structural, and architectural conventions, and reuses existing
+      components rather than duplicating them.
+    weight: 0.07
+    evaluator: LLM
+    guidance: >
+      Compare generated files against repository conventions observed
+      during analysis (per common.md §3–4). Duplicated helpers, reinvented
+      utilities, or code that diverges from established patterns without
+      justification lower this score.
+
+  - id: autonomous_repair_effectiveness
+    name: Autonomous Repair Effectiveness
+    description: >
+      Objective verification failures were identified and repaired
+      efficiently, without masking or suppressing findings, and within the
+      configured retry budget.
+    weight: 0.05
+    evaluator: LLM
+    guidance: >
+      Use the implementation summary's Execution Metadata (Retry Count) and
+      Autonomous Repair Summary as evidence. Repairs that resolved root
+      causes score highest. Suppressed findings (disabled lint rules,
+      lowered coverage thresholds, skipped tests) are strongly negative
+      evidence per verification-pipeline.md §7.2. Reaching the retry limit
+      without resolution lowers the score.
+
+  - id: implementation_documentation
+    name: Implementation Documentation
+    description: >
+      The implementation summary is complete, accurate, and traceable —
+      it records what changed, why, sandbox validation results,
+      per-stage verification outcomes, configuration sources used, and
+      remaining risks.
+    weight: 0.05
+    evaluator: LLM
+    guidance: >
+      Compare the implementation summary against
+      implementation-summary-template.md's sections. Missing or
+      placeholder sections, or a summary that does not match the actual
+      diff/reports, lower this score.

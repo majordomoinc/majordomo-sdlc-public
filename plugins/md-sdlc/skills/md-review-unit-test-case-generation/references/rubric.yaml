@@ -1,0 +1,133 @@
+rubric_name: Unit Test Case Generation Quality
+description: >
+  Evaluates the quality of a unit test case list produced by the
+  md-unit-test-case-generation skill. Applied by the md-review-unit-test-case-generation
+  skill using the md-review-unit-test-case-generation prompt. Scores feed into a
+  higher-layer confidence engine — the rubric and the review skill that
+  applies it do not compute confidence themselves.
+
+score_scale:
+  min: 1
+  max: 5
+  labels:
+    1: Poor
+    2: Needs Improvement
+    3: Acceptable
+    4: Good
+    5: Excellent
+
+criteria:
+
+  - id: spec_scenario_coverage
+    name: Specification Scenario Coverage
+    description: >
+      Every acceptance scenario in the approved specification that is
+      unit-testable in isolation is covered by at least one unit test case.
+      A scenario that genuinely requires integration/e2e testing is
+      explicitly logged under Open Questions instead — not silently dropped,
+      and not force-fit into an inappropriate unit test case. No unit test
+      case exists with no basis in the specification or plan.
+    weight: 0.25
+    evaluator: LLM
+    guidance: >
+      For each acceptance scenario in spec.md, identify which unit test
+      case(s) cover it (using the Coverage Traceability table as a starting
+      point but verifying it against the actual unit test cases) or confirm
+      it's logged under Open Questions as integration/e2e-only. A scenario
+      with neither — no matching unit test case and no Open Questions entry
+      — or a unit test case with no traceable basis, both lower this score.
+
+  - id: plan_task_coverage
+    name: Plan Task Coverage
+    description: >
+      Every non-trivial task in the approved plan that produces observable
+      behavior is covered by at least one unit test case.
+    weight: 0.15
+    evaluator: LLM
+    guidance: >
+      Cross-reference plan.md's tasks against the Unit Test Cases section's
+      "Traces to" field. A task that clearly changes behavior but has no
+      corresponding unit test case lowers this score. Purely mechanical/setup
+      tasks (e.g. "add dependency to go.mod") are not expected to have their
+      own unit test case.
+
+  - id: edge_and_negative_coverage
+    name: Edge Case and Negative Case Coverage
+    description: >
+      The unit test case list includes edge cases and negative/error cases, not
+      only happy-path scenarios. Edge cases already named in spec.md's own
+      Edge Cases section, and boundary conditions introduced by the plan's
+      technical approach, are represented.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      A unit test case list containing only happy-path cases is a negative
+      signal for any feature with meaningful edge/negative behavior. Check
+      that spec.md's Edge Cases section is fully reflected, and that
+      obvious failure modes of the plan's technical approach (e.g. an
+      external call that can time out or return an error) have a
+      corresponding negative case.
+
+  - id: specificity_and_testability
+    name: Specificity and Testability
+    description: >
+      Each unit test case's Given/When/Then is concrete and unambiguous enough
+      that a developer could implement it without further clarification —
+      no vague preconditions, actions, or expected outcomes.
+    weight: 0.20
+    evaluator: LLM
+    guidance: >
+      Vague phrasing ("system behaves correctly", "handles the error") that
+      does not specify an observable, checkable outcome lowers this score.
+      A unit test case should read as directly implementable against the
+      repository's existing test framework.
+
+  - id: repository_test_alignment
+    name: Repository Test Convention Alignment
+    description: >
+      Any fixture/mocking notes are consistent with the repository's actual
+      existing unit test suite and framework conventions, not invented
+      conventions. Every case is genuinely unit-level — isolated from real
+      external systems, network calls, databases, or running services. The
+      list names one test directory and a test file for every case, all
+      inside that directory: a directory the test runner collects from,
+      otherwise the nearest existing tests/, test/, __tests__/ or spec/
+      above the code under test, otherwise a single tests/ at the
+      repository root — never a new test file beside source code, except
+      where the language fixes the location (Go _test.go files, Rust
+      in-module unit tests, Maven/Gradle src/test/).
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Compare fixture/mocking notes against how the repository's existing
+      unit tests are actually structured (test file locations, naming,
+      fixture patterns). A unit test case proposing a testing approach the
+      repository has no equivalent for, without flagging it as new, lowers
+      this score — as does any case that isn't actually isolated (e.g. it
+      calls a real external service instead of mocking it), since that's an
+      integration test mislabeled as a unit test case. Check the Test
+      Location section and each case's Test file field against the
+      repository's actual test directories and runner configuration. Each
+      of these lowers the score: a case with no test file; test files spread
+      across several directories when the repository has one test directory;
+      a new test file placed beside the source it tests; a new test
+      directory created when an existing one sits above the code under test;
+      or a directory the runner's configuration does not collect from (the
+      tests would never run).
+
+  - id: scope_discipline
+    name: Scope Discipline
+    description: >
+      The unit test case list does not introduce test scope beyond what is
+      present in or clearly implied by the approved specification and plan,
+      and does not include any integration or e2e test case — those are out
+      of scope for this artifact entirely, not just unflagged additions.
+      Any additions within unit scope are explicitly flagged.
+    weight: 0.10
+    evaluator: LLM
+    guidance: >
+      Compare unit test cases against spec.md/plan.md. Test cases with no
+      matching requirement or task that are not flagged as additions lower
+      this score. Any case that is actually integration- or e2e-level (not
+      isolated — see repository_test_alignment) is a scope violation on its
+      own, regardless of whether it traces to a real requirement.
