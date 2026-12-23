@@ -24,12 +24,26 @@ You need the following.
 | **Python 3** (standard library only, nothing to `pip install`) | The plugin's helper script (`mdsync.py`) does the bookkeeping and the sync. | `python --version`, or `python3 --version`, or `py -3 --version` on Windows |
 | **GitHub CLI `gh`**, signed in | Reads the issue and opens the pull request. | `gh auth status` |
 | A **local clone** of the working repo | The plugin works in your checkout. | — |
-| The **plugin zip**, downloaded from the Majordomo release page | See [section 2](#2-get-the-plugin). | — |
+| Access to **github.com**, or the **plugin zip** | Claude Code installs the plugin from the public Majordomo repo, or from the zip if you can't reach it. See [section 2](#2-get-the-plugin). | — |
 | From your Majordomo admin: the **server URL**, and the repo's **tenant ID** and **workspace ID** | See [section 4](#4-configure-the-majordomo-server). | — |
 
 The working repo must already be registered on the Majordomo server by an admin (see the [Administrator manual](administrator-manual.md)). If it isn't, `/md-sdlc:start` fails with `repo_not_registered`.
 
 ## 2. Get the plugin
+
+There are two ways to install the plugin. Pick one.
+
+| | **From the marketplace** (recommended) | **From the zip** |
+|---|---|---|
+| Where it comes from | The public repo [majordomoinc/majordomo-sdlc-public](https://github.com/majordomoinc/majordomo-sdlc-public), which is a Claude Code plugin marketplace | The `md-sdlc.zip` file from the repo's release page |
+| Getting new versions | Automatic once you turn on auto-update, or one command | Download the new zip and install it again |
+| You need | Access to github.com from Claude Code | The zip file, and a folder to keep it in |
+
+**From the marketplace:** there's nothing to download. Go straight to [section 3](#3-install-it-in-claude-code).
+
+**From the zip:** follow the rest of this section.
+
+### Download the zip
 
 The plugin is the zip file **`md-sdlc.zip`**, published on the **Majordomo skills plugins** release (tag `skills-latest`) at [github.com/majordomoinc/majordomo-sdlc-public](https://github.com/majordomoinc/majordomo-sdlc-public/releases/tag/skills-latest). That release is replaced whenever a new version is built, so this link always serves the latest plugin:
 
@@ -72,7 +86,31 @@ md-sdlc/
 
 ## 3. Install it in Claude Code
 
-Open Claude Code (any folder works) and run these two commands. Use the absolute path of the folder from [section 2](#2-get-the-plugin).
+Open Claude Code (any folder works). Follow the part below for the way you chose in [section 2](#2-get-the-plugin).
+
+### From the marketplace
+
+Run these two commands:
+
+```
+/plugin marketplace add majordomoinc/majordomo-sdlc-public
+/plugin install md-sdlc@majordomo-marketplace
+```
+
+- The first command registers the public repo as a plugin source called **`majordomo-marketplace`**.
+- The second command installs the plugin from it. When asked for a scope, choose **user** to have it in every project, or **project** / **local** to have it only in the current repo.
+
+**Restart Claude Code** (or start a new session) so the commands load.
+
+**Turn on auto-update.** Claude Code doesn't update plugins from this marketplace on its own until you turn it on. Run `/plugin`, open **Marketplaces → majordomo-marketplace**, and select **Enable auto-update**. Claude Code then checks for a new version each time it starts. Without auto-update, update by hand as described in [section 8](#8-upgrade-and-uninstall).
+
+**No SSH key for GitHub?** If installing or updating fails with a git authentication error, set the environment variable `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` before you start Claude Code, then try again.
+
+You can also do this from the menu: run `/plugin`, open **Marketplaces → Add marketplace**, enter `majordomoinc/majordomo-sdlc-public`, then install **md-sdlc** from **Discover**.
+
+### From the zip
+
+Run these two commands. Use the absolute path of the folder you unzipped into in [section 2](#download-the-zip).
 
 **macOS / Linux**
 
@@ -176,7 +214,21 @@ You're set up. The [Developer manual](developer-manual.md) covers the rest, for 
 
 ## 8. Upgrade and uninstall
 
-### Upgrade to a new zip
+Upgrading or switching never touches your settings (`~/.majordomo/.env`), your login (`~/.majordomo/credentials.json`) or your executions (`.majordomo/execution/` in the repo).
+
+### Upgrade a marketplace install
+
+With auto-update turned on ([section 3](#from-the-marketplace)), there's nothing to do: Claude Code picks up the new version when it starts, and tells you to restart to use it.
+
+To update by hand, run:
+
+```
+/plugin marketplace update majordomo-marketplace
+```
+
+Then restart Claude Code.
+
+### Upgrade a zip install
 
 To move to the latest `md-sdlc.zip` from the release page, first remove the installed plugin:
 
@@ -185,9 +237,18 @@ To move to the latest `md-sdlc.zip` from the release page, first remove the inst
 /plugin marketplace remove majordomo-marketplace
 ```
 
-Delete the old folder, download and unzip the new zip into the same place ([section 2](#2-get-the-plugin)), then run the two commands from [section 3](#3-install-it-in-claude-code) again and restart Claude Code. Check the installed version in `/plugin` → **Installed**.
+Delete the old folder, download and unzip the new zip into the same place ([section 2](#download-the-zip)), then run the two commands from [section 3](#from-the-zip) again and restart Claude Code.
 
-Your settings (`~/.majordomo/.env`), your login (`~/.majordomo/credentials.json`) and your executions (`.majordomo/execution/` in the repo) aren't affected.
+### Switch from the zip to the marketplace
+
+Both installs use the name `majordomo-marketplace`, so remove the zip install first:
+
+```
+/plugin uninstall md-sdlc@majordomo-marketplace
+/plugin marketplace remove majordomo-marketplace
+```
+
+Then follow [section 3, From the marketplace](#from-the-marketplace), and delete the unzipped folder. You don't need to configure the server or sign in again.
 
 ### Uninstall
 
@@ -196,4 +257,4 @@ Your settings (`~/.majordomo/.env`), your login (`~/.majordomo/credentials.json`
 /plugin marketplace remove majordomo-marketplace
 ```
 
-Then delete the unzipped folder. To also sign out, run `/md-sdlc:login logout` before uninstalling.
+If you installed from the zip, also delete the unzipped folder. To also sign out, run `/md-sdlc:login logout` before uninstalling.
