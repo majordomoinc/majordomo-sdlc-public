@@ -1112,7 +1112,12 @@ def cmd_end(exe: Execution, stage: str, model: str = "", git=gitops) -> dict:
             say(f"warning: no code changes to commit on {exe.branch} (nothing outside .majordomo/ changed), "
                 "so this version is only the implementation summary.")
         else:
-            say(f"warning: {detail}")
+            # Saving now would record HEAD, which holds none of this run's changes, as its code; and
+            # each retry would save another such version. Stop with the pending run kept instead.
+            raise MdsyncError(
+                f"the changes on {exe.branch} could not be committed ({detail}), so no version was saved. "
+                f"Fix the cause (git status shows what is staged), then run: "
+                f"mdsync end {exe.cfg.execution_id} implementation")
     target_sha = None
     if stage in TARGET_SHA_STAGES:
         target_sha = git.remote_tip(root, exe.cfg.target_branch)

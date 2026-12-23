@@ -22,6 +22,10 @@ EXIT_GIT_AUTH = 3
 EXIT_ADAPTER = 4
 
 MODES = ("centralized-container", "distributed-container")
+# CONTROLLER_ROLE: `stages` (Container A, the default) runs the stages and owns the
+# local state and north; `review` (Container B, sdlc-review-<id>) only runs reviews.
+ROLE_STAGES, ROLE_REVIEW = "stages", "review"
+ROLES = (ROLE_STAGES, ROLE_REVIEW)
 TRANSPORTS = ("rest", "kafka")
 SUPPORTED_TRANSPORTS = ("rest",)
 
@@ -83,6 +87,7 @@ class Config:
     max_inline_bytes: int = DEFAULT_MAX_INLINE_BYTES
     image_ref: Optional[str] = None
     debug: bool = False
+    role: str = ROLE_STAGES
     # Other AGENT_* variables, by full name (AGENT_FOO -> value). Not interpreted here.
     agent_env: Dict[str, str] = field(default_factory=dict, repr=False)
 
@@ -95,8 +100,12 @@ class Config:
         return f"sdlc-{self.execution_id}"
 
     @property
+    def is_reviewer(self) -> bool:
+        return self.role == ROLE_REVIEW
+
+    @property
     def transport_supported(self) -> bool:
-        return self.transport in SUPPORTED_TRANSPORTS
+        return self.is_reviewer or self.transport in SUPPORTED_TRANSPORTS
 
     @property
     def execution_dir(self) -> str:
@@ -120,7 +129,7 @@ class Config:
             "tenant_id": self.tenant_id, "workspace_id": self.workspace_id, "agent_cwd": self.agent_cwd,
             "controller_port": self.controller_port, "controller_script": self.controller_script,
             "max_inline_bytes": self.max_inline_bytes, "image_ref": self.image_ref,
-            "debug": self.debug, "agent_env": sorted(self.agent_env),
+            "debug": self.debug, "agent_env": sorted(self.agent_env), "role": self.role,
         }
 
 
@@ -150,21 +159,29 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
     missing: List[str] = []
     invalid: List[str] = []
 
-    def required(label: str, *names: str) -> str:
+    role = _get(env, "CONTROLLER_ROLE") or ROLE_STAGES
+    if role not in ROLES:
+        invalid.append(f"CONTROLLER_ROLE must be one of {', '.join(ROLES)}")
+    reviewer = role == ROLE_REVIEW
+
+    def required(label: str, *names: str, reviewer_too: bool = False) -> str:
+        """The reviewer clones nothing and never talks to north or git's remote,
+        so it needs only what its agent needs."""
         v = _get(env, *names)
-        if not v:
+        if not v and (reviewer_too or not reviewer):
             missing.append(label)
         return v
 
-    execution_id = required("EXECUTION_ID", "EXECUTION_ID")
+    execution_id = required("EXECUTION_ID", "EXECUTION_ID", reviewer_too=True)
     mode = required("MODE", "MODE")
     repo_url = required("REPO_URL", "REPO_URL")
     repo_token = required("REPO_TOKEN", "REPO_TOKEN")
     target_branch = required("TARGET_BRANCH (or REPO_BRANCH)", "TARGET_BRANCH", "REPO_BRANCH")
-    agent_name = required("AGENT_NAME", "AGENT_NAME")
+    agent_name = required("AGENT_NAME", "AGENT_NAME", reviewer_too=True)
     # The token file is newer than the env when present (a restarted container).
     agent_token = (_token_file(env, "AGENT_TOKEN_FILE", DEFAULT_AGENT_TOKEN_FILE)
-                   or required("AGENT_TOKEN (or CLAUDE_CODE_OAUTH_TOKEN)", "AGENT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"))
+                   or required("AGENT_TOKEN (or CLAUDE_CODE_OAUTH_TOKEN / COPILOT_GITHUB_TOKEN)",
+                               "AGENT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN", reviewer_too=True))
     transport = required("TRANSPORT", "TRANSPORT")
 
     if execution_id and not _ID_RE.match(execution_id):
@@ -180,7 +197,8 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
     if issue_number and issue_key:
         invalid.append("set only one of ISSUE_NUMBER and ISSUE_KEY, not both")
     elif not issue_number and not issue_key:
-        missing.append("ISSUE_NUMBER or ISSUE_KEY")
+        if not reviewer:
+            missing.append("ISSUE_NUMBER or ISSUE_KEY")
     elif issue_number and not _ISSUE_NUMBER_RE.match(issue_number):
         invalid.append("ISSUE_NUMBER must be digits only")
     elif issue_key and not _ISSUE_KEY_RE.match(issue_key):
@@ -192,7 +210,7 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
     backend_api_url = _get(env, "BACKEND_API_URL").rstrip("/")
     # The token file is newer than the env when present (a restarted container).
     backend_api_token = _token_file(env, "BACKEND_API_TOKEN_FILE", DEFAULT_API_TOKEN_FILE) or _get(env, "BACKEND_API_TOKEN")
-    if transport == "rest":
+    if transport == "rest" and not reviewer:
         if not backend_api_url:
             missing.append("BACKEND_API_URL (TRANSPORT=rest)")
         elif not re.match(r"^https?://", backend_api_url):
@@ -228,12 +246,12 @@ def load(env: Mapping[str, str] = os.environ) -> Config:
         backend_api_url=backend_api_url, repo_token=repo_token, agent_token=agent_token,
         backend_api_token=backend_api_token,
         tenant_id=_get(env, "TENANT_ID"), workspace_id=_get(env, "WORKSPACE_ID"),
-        agent_model=_get(env, "AGENT_MODEL", "CLAUDE_MODEL") or None,
+        agent_model=_get(env, "AGENT_MODEL") or None,
         agent_cwd=_get(env, "AGENT_CWD") or DEFAULT_AGENT_CWD,
         controller_port=controller_port,
         controller_script=_get(env, "CONTROLLER_SCRIPT") or DEFAULT_CONTROLLER_SCRIPT,
         max_inline_bytes=max_inline, image_ref=_get(env, "IMAGE_REF") or None,
-        debug=_truthy(_get(env, "DEBUG")), agent_env=agent_env,
+        debug=_truthy(_get(env, "DEBUG")), agent_env=agent_env, role=role,
     )
 
 
@@ -253,7 +271,7 @@ def main(argv: Optional[List[str]] = None, env: Mapping[str, str] = os.environ) 
         print(f"ERROR: configuration error: TRANSPORT={cfg.transport} is not supported by this "
               f"image (supported: {', '.join(SUPPORTED_TRANSPORTS)})", file=sys.stderr)
         return EXIT_CONFIG
-    print(f"config ok: execution={cfg.execution_id} mode={cfg.mode} agent={cfg.agent_name} "
+    print(f"config ok: role={cfg.role} execution={cfg.execution_id} mode={cfg.mode} agent={cfg.agent_name} "
           f"issue={cfg.issue_ref} branch={cfg.branch} transport={cfg.transport}")
     return EXIT_OK
 

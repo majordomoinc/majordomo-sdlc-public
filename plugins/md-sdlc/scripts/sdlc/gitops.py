@@ -53,11 +53,20 @@ def remote_tip(cwd: str, branch: str) -> Optional[str]:
     return out.split()[0]
 
 
+def _add_excludes(cwd: str) -> Tuple[str, ...]:
+    """EXCLUDES for `git add`, without the .majordomo one when .gitignore already ignores that
+    folder: git takes an exclude naming an ignored path as a request to add it, prints "paths
+    are ignored" and exits 1, though it has staged everything else."""
+    if _git(cwd, "check-ignore", "-q", ".majordomo")[0] == 0:
+        return tuple(e for e in EXCLUDES if e != ":(exclude).majordomo")
+    return EXCLUDES
+
+
 def commit_all(cwd: str, message: str, execution_id: str, stage: str) -> Tuple[Optional[str], str]:
     """Commit every change in the working tree (except .majordomo/ and .env) with the
     Majordomo-Execution / Majordomo-Stage trailers. Returns (new HEAD sha or
     None when there was nothing to commit, detail)."""
-    rc, _, err = _git(cwd, "add", "-A", "--", ".", *EXCLUDES)
+    rc, _, err = _git(cwd, "add", "-A", "--", ".", *_add_excludes(cwd))
     if rc != 0:
         return None, f"git add failed: {err}"
     rc, _, _ = _git(cwd, "diff", "--cached", "--quiet")

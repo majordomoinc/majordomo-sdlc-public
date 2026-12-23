@@ -17,9 +17,16 @@ never records code that is not on the branch; the inputs
 so a refused stage comes back as north's `input_mismatch` with its digests.
 The version is marked synced once its stage.artifact is accepted. The first
 rejection stops the stages after it (the ones before it stay synced). If north
-is unreachable the remaining events are parked in the outbox and the stage is
-reported `queued` (not synced); a later sync resends the same event ids. After
-a sync that reached north, north's sync-status (`report_sync_status`) is shown.
+is unreachable or fails the request (5xx, timeout) the remaining events are
+parked in the outbox and the stage is reported `queued` (not synced) with
+north's answer; a later sync resends the stage's latest version itself, so a
+queued artifact of a stage being synced leaves the outbox first. Events queued
+earlier go before anything new; if one of them still cannot be delivered, the
+new events queue behind it rather than reach north without what they refer to
+(a stage.artifact sent ahead of its review's stage.run would be refused as
+review_missing). A queued stage.artifact north keeps failing holds nothing back:
+no other event depends on it (see Outbox.drain_to). After a sync that reached
+north, north's sync-status (`report_sync_status`) is shown.
 
 Per-stage result: {stage, version, accepted, queued, duplicate, store_ref,
 north_version, digest} on success, or {..., accepted: False, reason, message,
@@ -38,8 +45,31 @@ from . import events as ev
 from .config import Config
 from .transport import (FileTooLargeRejected, HashMismatchRejected, InputMismatchRejected, NotAuthenticated,
                         OrderingRejected, Outbox, Rejected, ScopeRequired, SendResult, Transport, TransportError,
-                        TransportUnavailable)
+                        TransportUnavailable, describe_event, describe_failure)
 from .versions import VersionStore, split_version_path
+
+
+def _drain_first(outbox: Outbox, transport: Transport, say: Optional[Callable[[str], object]] = None) -> Optional[str]:
+    """Send the events queued earlier. Returns why new events must queue behind them (an event the
+    drain could not deliver and stopped at), or None when nothing holds them back: the queue is
+    empty, or only holds stage.artifact events north still fails (they hold nothing back). With
+    `say`, the queued events north refused for good, and the queued stage.artifact events it
+    still fails, are reported."""
+    if not outbox.pending():
+        return None
+    _, dropped = outbox.drain_to(transport)
+    if say is not None:
+        for e, reason in dropped:
+            say(f"warning: a queued {describe_event(e)} was refused by north and dropped ({reason})")
+        for e, exc in outbox.stuck:
+            say(f"warning: a queued {describe_event(e)} is still not accepted by north "
+                f"({describe_failure(exc)}); it stays queued")
+    if outbox.stopped_by is None:
+        return None
+    blocker, exc = outbox.stopped_by
+    n = len(outbox.pending())
+    return f"{n} event(s) queued earlier are not delivered yet, starting with {describe_event(blocker)}: " \
+           f"{describe_failure(exc)}"
 
 
 def _result(stage: str, version: Optional[int], accepted: bool, **extra) -> dict:
@@ -74,22 +104,23 @@ def report_run(transport: Transport, cfg: Config, run: dict, outbox: Optional[Ou
     """Send one stage.run (a generate or review run) to north; no file. Never raises.
 
     Returns {stage, run_id, reported, queued} plus {reason, message} when north
-    refused. Events queued earlier go first; if any are still waiting, this one is
-    queued behind them so north sees the events in order."""
+    refused, or {error} (why) when queued. Events queued earlier go first; if one is
+    still waiting, this one is queued behind it so north sees the events in order. A
+    queued stage.artifact north keeps failing does not hold it back: no run depends on
+    an artifact."""
     outbox = outbox if outbox is not None else Outbox(cfg.outbox_dir)
     out = {"stage": run.get("stage"), "run_id": run.get("run_id"), "reported": False, "queued": False}
     event = ev.stage_run_event(cfg.execution_id, run, mode=cfg.mode)
-    if outbox.pending():
-        outbox.drain_to(transport)
-    if outbox.pending():
+    blocked = _drain_first(outbox, transport)
+    if blocked is not None:
         outbox.append(event)
-        out["queued"] = True
+        out.update(queued=True, error=blocked)
         return out
     try:
         transport.send(event)
-    except (TransportUnavailable, ScopeRequired):
+    except (TransportUnavailable, ScopeRequired) as e:
         outbox.append(event)
-        out["queued"] = True
+        out.update(queued=True, error=describe_failure(e))
         return out
     except Rejected as e:
         out.update(reason=e.reason, message=str(e))
@@ -172,13 +203,21 @@ def sync(store: VersionStore, transport: Transport, cfg: Config, stage: Optional
         say("Nothing was sent to north.")
         return results
 
-    # 2. Events queued earlier go first (same ids as a resend, so no duplicates matter).
-    if outbox.pending():
-        outbox.drain_to(transport)
+    # 2. Events queued earlier go first (same ids as a resend, so no duplicates matter). A queued
+    # artifact of a stage sent below is either this same event or an older version: it leaves
+    # the queue, so it is neither sent twice nor delivered after the newer version.
+    sending = set(targets)
+    outbox.remove(lambda e: e.get("type") == ev.EV_ARTIFACT
+                  and isinstance(e.get("payload"), dict) and e["payload"].get("stage") in sending)
+    why = _drain_first(outbox, transport, say)          # why new events must queue, or None
+    if why is not None and not isinstance(outbox.stopped_by[1], TransportUnavailable):
+        why = None      # not_authenticated / scope: the artifact gets the same refusal, reported below
+    if why is not None:
+        say(f"Not sending now: {why}. Queuing this sync behind them so north gets the events in order.")
 
     # 3. Send stage by stage, in stage order.
     results: List[dict] = []
-    offline = False
+    offline = why is not None
     stopped = False
     reached = False                                     # north answered at least one stage
     for st in targets:
@@ -200,7 +239,8 @@ def sync(store: VersionStore, transport: Transport, cfg: Config, stage: Optional
                 res = transport.send(event)
             except TransportUnavailable as e:
                 offline = True
-                say(f"north is unreachable ({e}); queuing the remaining events locally.")
+                why = describe_failure(e)
+                say(f"{st} v{v['version']} was not delivered: {why}; queuing the remaining events locally.")
                 outbox.append(event)
                 queued_events += 1
                 continue
@@ -237,9 +277,9 @@ def sync(store: VersionStore, transport: Transport, cfg: Config, stage: Optional
                 + (f" - {queued_events} event(s) queued for later" if queued_events else ""))
         else:
             results.append(_result(st, v["version"], False, queued=True, reason="unavailable",
-                                   message="north is unreachable; events queued and will be sent on a later sync",
+                                   message=f"not delivered ({why}); events queued and will be sent on a later sync",
                                    queued_events=queued_events))
-            say(f"{st} v{v['version']}: queued (north unreachable); not synced yet.")
+            say(f"{st} v{v['version']}: queued, not synced yet; /sync {st} tries again.")
     if reached and not offline:
         report_sync_status(transport, cfg, say)
     return results
