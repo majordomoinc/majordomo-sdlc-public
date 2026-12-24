@@ -72,7 +72,7 @@ Otherwise, signing in:
    URL, enter the code, and tell you when done. Then run
    `mdsync login --device --wait` with the 600000 ms timeout.
 4. Finish with `mdsync whoami` and report who is signed in, to which Majordomo server,
-   and until when. On an `error:` line, report it as it is. Whatever the
-   outcome -- signed in, refused, failed or timed out -- include in this final
-   report the sign-in link (browser flow) or the URL and code (device flow)
-   that the helper printed, so the user always sees them.
+   and until when. On an `error:` line or timeout, report it as it is and include
+   the sign-in link (browser flow) or the URL and code (device flow) that the
+   helper printed, so the user can try again. On a successful sign-in, the link
+   is single-use and cannot be reused, so do not repeat it.

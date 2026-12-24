@@ -92,7 +92,7 @@ REVIEW_FILE, RUBRIC_FILE = "review.md", "rubric.json"
 STAGE_ALIASES = {**{s: s for s in ev.STAGES}, "implement": "implementation", "ut": "ut-cases",
                  "unittest": "unit-test", "unit-tests": "unit-test"}
 SETUP_REPORT_PATH = f"{ev.SETUP_DIR}/setup-report.md"
-TARGET_SHA_STAGES = ("plan", "implementation", "unit-test")
+TARGET_SHA_STAGES = ("spec", "plan", "ut-cases", "implementation", "unit-test")   # every stage (north TargetSHAStages)
 MAX_PR_SUMMARY_CHARS = 3000                       # pullrequest.MAX_SUMMARY_CHARS
 EXECUTION_FILE, ISSUE_FILE, PENDING_DIR = "execution.json", "issue.json", ".pending"
 
