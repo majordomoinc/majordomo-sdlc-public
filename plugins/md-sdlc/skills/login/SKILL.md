@@ -40,12 +40,14 @@ Otherwise, signing in:
       `Sign-in link (single-use, valid for 5 minutes):` and the URL, then
       exits. It does not open a browser.
    2. **Show the link first.** Before running anything else, write a
-      message whose **first line is the full URL**, verbatim, as a clickable
-      link, then say: a browser tab will open on it next; if it doesn't, or
-      opens on the wrong machine (WSL, containers, remote shells), open the
-      link in any browser on this machine; it is single-use and valid for 5
-      minutes. The command's collapsed output does not count: the user
-      cannot see it, so the link must be in your own message text. Never
+      message whose **first line is the full URL**, copied verbatim from the
+      `--start` output, as a clickable link, then say: a browser tab will
+      open on it next; if it doesn't, or opens on the wrong machine (WSL,
+      containers, remote shells), click the link to open it in any browser;
+      it is single-use and valid for 5 minutes. The command's collapsed
+      output does not count: the user cannot see it, so the URL must be
+      written out in your own message text. Never refer to "the link above"
+      or "the link printed earlier" instead of writing the URL, and never
       leave it for the final report.
    3. Then run `mdsync login --wait` with a 600000 ms timeout: it prints the
       link again, opens the browser at it and waits until the sign-in is over.
@@ -53,8 +55,9 @@ Otherwise, signing in:
       background command's output is shown to the user only when it exits,
       which can be after the sign-in, so **a few seconds after starting it,
       read its output file once**. If it says `Could not open a browser`,
-      send the user a message with the link at once (first line, as in
-      step 2) so they can open it by hand; otherwise just wait for the exit
+      send the user a message at once with the full URL written out (first
+      line, as in step 2; not "the link above") so they can click it;
+      otherwise just wait for the exit
       notification (don't keep polling). In an agent that can't run
       commands in the background (Codex), run it in the foreground.
       Then go on to step 4.
