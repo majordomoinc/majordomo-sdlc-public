@@ -402,6 +402,9 @@ def browser_wait(env: Mapping[str, str], say: Callable[[str], object],
             raise LoginError(f"the sign-in link expired -- run {CMD}login again")
         lb = Loopback(str(pending["state"]), int(pending["port"]))
         try:
+            # Print the link again, first: when this runs in the background its output is only
+            # shown once it exits, so the agent reads this output while it waits and relays the link.
+            say(f"{LINK_LABEL}\n  {pending['link']}")
             open_browser(str(pending["link"]), say)
             say("Waiting for you to finish signing in...")
             code = lb.wait(left)

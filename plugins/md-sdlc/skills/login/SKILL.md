@@ -39,16 +39,24 @@ Otherwise, signing in:
       foreground command; it takes a few seconds). It prints
       `Sign-in link (single-use, valid for 5 minutes):` and the URL, then
       exits. It does not open a browser.
-   2. **Show the link first.** Before running anything else, send the user a
-      message with that **full URL**, verbatim, as a clickable link, and say:
-      a browser tab will open on it next; if it doesn't, or opens on the
-      wrong machine, open the link in any browser on this machine; it is
-      single-use and valid for 5 minutes.
-   3. Then run `mdsync login --wait` with a 600000 ms timeout: it opens the
-      browser at that link and waits until the sign-in is over. In Claude Code
-      run it **in the background** (`run_in_background`) and wait for it to
-      finish (you are notified when it exits; don't poll it). In an agent that
-      can't run commands in the background (Codex), run it in the foreground.
+   2. **Show the link first.** Before running anything else, write a
+      message whose **first line is the full URL**, verbatim, as a clickable
+      link, then say: a browser tab will open on it next; if it doesn't, or
+      opens on the wrong machine (WSL, containers, remote shells), open the
+      link in any browser on this machine; it is single-use and valid for 5
+      minutes. The command's collapsed output does not count: the user
+      cannot see it, so the link must be in your own message text. Never
+      leave it for the final report.
+   3. Then run `mdsync login --wait` with a 600000 ms timeout: it prints the
+      link again, opens the browser at it and waits until the sign-in is over.
+      In Claude Code run it **in the background** (`run_in_background`). A
+      background command's output is shown to the user only when it exits,
+      which can be after the sign-in, so **a few seconds after starting it,
+      read its output file once**. If it says `Could not open a browser`,
+      send the user a message with the link at once (first line, as in
+      step 2) so they can open it by hand; otherwise just wait for the exit
+      notification (don't keep polling). In an agent that can't run
+      commands in the background (Codex), run it in the foreground.
       Then go on to step 4.
    - If `--start` prints an `error:` line instead, report it as in step 4.
    - If `--start` says no browser can be opened, it has started the device
