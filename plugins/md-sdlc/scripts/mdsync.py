@@ -1358,6 +1358,106 @@ def render_status(data: dict, store: VersionStore) -> List[str]:
     return lines            # missing and out-of-sync stages: syncer.report_sync_status (GET .../sync-status)
 
 
+# ---- the mode (writing standard) of spec and plan --------------------------------------
+# The same EXEC/settings.json as the container (majordomo-ai-sdlc's sdlc/adapter/headless.py):
+#   {"writing_standard": "fast"}               spec and plan (/md-sdlc:start ... --fast)
+#   {"stages": {"spec": "fast"}}               one stage (/md-sdlc:spec --fast); a stage's own
+#                                              entry wins, and "normal" there means the normal skill
+SETTINGS_FILE = "settings.json"
+NORMAL_MODE = "normal"
+MODES = (NORMAL_MODE, "fast", "ste100")
+MODE_STAGES = ("spec", "plan")
+MODE_SKILLS = {
+    "spec": {NORMAL_MODE: "md-specification", "fast": "md-specification-fast", "ste100": "md-specification-ste100"},
+    "plan": {NORMAL_MODE: "md-planning", "fast": "md-planning-fast", "ste100": "md-planning-ste100"},
+}
+MODE_TEMPLATE_SUFFIX = {NORMAL_MODE: "", "fast": "-fast", "ste100": "-ste100"}
+
+
+def read_settings(edir: str) -> dict:
+    try:
+        with open(os.path.join(edir, SETTINGS_FILE), encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _mode_value(value) -> str:
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
+def stage_mode(edir: str, stage: str) -> str:
+    """normal, fast or ste100 for spec or plan; a value this helper doesn't know is normal."""
+    settings = read_settings(edir)
+    stages = settings.get("stages")
+    mode = (_mode_value(stages.get(stage)) if isinstance(stages, dict) else "") or \
+        _mode_value(settings.get("writing_standard"))
+    return mode if mode in MODES else NORMAL_MODE
+
+
+def set_mode(edir: str, stage: Optional[str], mode: str) -> None:
+    """One stage's mode, or (no stage) the mode of spec and plan, which also drops their own entries."""
+    settings = read_settings(edir)
+    stages = settings.get("stages") if isinstance(settings.get("stages"), dict) else {}
+    if stage:
+        stages = {**stages, stage: mode}
+    else:
+        settings["writing_standard"] = mode
+        stages = {k: v for k, v in stages.items() if k not in MODE_STAGES}
+    if stages:
+        settings["stages"] = stages
+    else:
+        settings.pop("stages", None)
+    os.makedirs(edir, exist_ok=True)
+    with open(os.path.join(edir, SETTINGS_FILE), "w", encoding="utf-8") as f:
+        f.write(json.dumps(settings, indent=2) + "\n")
+
+
+def mode_line(edir: str, stage: str) -> str:
+    mode = stage_mode(edir, stage)
+    template = f".majordomo/templates/{stage}-template{MODE_TEMPLATE_SUFFIX[mode]}.md"
+    return f"{stage}: {mode} -- skill {MODE_SKILLS[stage][mode]}, template {template}"
+
+
+def split_mode_args(items: List[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """([execution-id], [spec|plan], [normal|fast|ste100]) of `mdsync mode`."""
+    usage = "usage: mdsync mode [execution-id] [spec|plan] [normal|fast|ste100]"
+    eid = stage = mode = None
+    for item in items:
+        low = item.strip().lower()
+        if low in MODES and mode is None:
+            mode = low
+        elif is_stage(item) and stage is None:
+            stage = resolve_stage(item)
+            if stage not in MODE_STAGES:
+                raise MdsyncError(f"only spec and plan have a mode; {stage} has one skill. {usage}")
+        elif eid is None:
+            eid = item
+        else:
+            raise MdsyncError(usage)
+    return eid, stage, mode
+
+
+def execution_mode(edir: str) -> str:
+    """The mode of the execution as a whole ("writing_standard", set by /md-sdlc:start --fast):
+    in a fast execution, ut-cases, implementation and unit-test run at low effort too."""
+    mode = _mode_value(read_settings(edir).get("writing_standard"))
+    return mode if mode in MODES else NORMAL_MODE
+
+
+def cmd_mode(exe: Execution, stage: Optional[str], mode: Optional[str]) -> None:
+    """With a mode: record it (for one stage, or for spec and plan). Always: print the mode,
+    skill and template in effect, one line per stage, for the stage commands to follow; with no
+    stage, then the execution's own mode as `execution: <mode>`."""
+    if mode:
+        set_mode(exe.dir, stage, mode)
+    for s in ([stage] if stage else list(MODE_STAGES)):
+        say(mode_line(exe.dir, s))
+    if not stage:
+        say(f"execution: {execution_mode(exe.dir)}")
+
+
 def cmd_status(exe: Execution) -> None:
     try:
         data = exe.transport.get_status(exe.cfg.execution_id)
@@ -1495,6 +1595,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                            help="spec only (/md-sdlc:spec): fetch the issue again into issue.json first")
     sub.add_parser("sync", usage="mdsync sync [execution-id] [stage]").add_argument(
         "items", nargs="*", metavar="[execution-id] [stage]")
+    sub.add_parser("mode", help="show or set the mode (normal, fast, ste100) of spec and plan",
+                   usage="mdsync mode [execution-id] [spec|plan] [normal|fast|ste100]").add_argument(
+        "items", nargs="*", metavar="[execution-id] [spec|plan] [mode]")
     for name, what in (("status", "what Majordomo holds"), ("restore", "fetch Majordomo's latest files"),
                        ("raise-pr", "push sdlc-<id> and open its pull request"),
                        ("id", "print the execution id (given, or from the branch name)")):
@@ -1530,6 +1633,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             check_scope(os.environ, root)
             repo_url, issue, target_branch = split_start_args(args.items, root)
             cmd_start(repo_url, issue, root, north(os.environ, root), target_branch=target_branch)
+            return 0
+        if args.cmd == "mode":
+            given, stage, mode = split_mode_args(args.items)
+            cmd_mode(Execution(root, resolve_execution_id(root, given)), stage, mode)
             return 0
         given, stage = split_id_and_stage(args.cmd, args.items)
         exe = Execution(root, resolve_execution_id(root, given))

@@ -39,11 +39,16 @@ branch rule, the feedback prompt and the helper used below.
    command generates it -- feedback revises an artifact, it does not create one.
 4. Apply the branch rule (layout.md §5). For `implementation`, also check that
    `EXEC/ut-cases/unit-test-cases.md` exists, as `/md-sdlc:implement` does.
-5. Run `mdsync begin <id> <stage>`. It records the inputs and clears the
+5. Run `mdsync begin <id> <stage>`. For `ut-cases`, `implementation` and
+   `unit-test`, then run `mdsync mode <id>`: if it prints `execution: fast`,
+   invoke the `low-effort` skill now (layout.md §3a). It records the inputs and clears the
    stage's previous `review.md` and `rubric.json`: the revised artifact is a new
    version and must be reviewed again.
 6. Invoke the stage's generation skill with the feedback prompt of layout.md §6a,
-   the instructions placed first, word for word.
+   the instructions placed first, word for word. For `spec` and `plan`, run
+   `mdsync mode <id> <stage>` first and use the skill and template it prints,
+   with the fast-mode lines of §6a when the mode is fast (layout.md §3a). For
+   `implementation`, run it in a sub-agent (layout.md §6b).
 7. When the artifact is updated at its path, run `mdsync end <id> <stage>`
    (for `implementation` it commits the code on `sdlc-<id>`), then reply with a
    one-paragraph summary of what changed and suggest

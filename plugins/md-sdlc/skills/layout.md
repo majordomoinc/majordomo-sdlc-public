@@ -68,13 +68,70 @@ at the `.majordomo/` root where the review skills would otherwise put them.
 
 In order (spec Part 1 §1.7). The skills are in this same plugin.
 
-| Stage | Generation skill | Review skill | Artifact |
-|---|---|---|---|
-| `spec` | `md-specification` | `md-review-specification` | `spec.md` |
-| `plan` | `md-planning` | `md-review-planning` | `plan.md` |
-| `ut-cases` | `md-unit-test-case-generation` | `md-review-unit-test-case-generation` | `unit-test-cases.md` |
-| `implementation` | `md-implementation` | `md-review-implementation` | `implementation-summary.md` |
-| `unit-test` | `md-test-execution` | `md-review-execution` | `test-report.md` |
+| Stage | Generation skill | Review skill | Artifact | Template |
+|---|---|---|---|---|
+| `spec` | `md-specification` | `md-review-specification` | `spec.md` | `.majordomo/templates/spec-template.md` |
+| `plan` | `md-planning` | `md-review-planning` | `plan.md` | `.majordomo/templates/plan-template.md` |
+| `ut-cases` | `md-unit-test-case-generation` | `md-review-unit-test-case-generation` | `unit-test-cases.md` | -- |
+| `implementation` | `md-implementation` | `md-review-implementation` | `implementation-summary.md` | -- |
+| `unit-test` | `md-test-execution` | `md-review-execution` | `test-report.md` | -- |
+
+**Template.** `.majordomo/templates/` holds the templates of every mode side by
+side (`spec-template.md`, `spec-template-ste100.md`, `plan-template.md`,
+`plan-template-ste100.md`, and the fast-mode `*-template-fast.md` where the
+plugin has them). An agent that lists that folder can pick another mode's
+template: seen live, `md-planning` read `plan-template-fast.md` and wrote a
+mix of both. So the spec and plan prompts below (§6, §6a) name the exact
+template from this table.
+
+## 3a. Modes of spec and plan
+
+`spec` and `plan` each run in a **mode**: `normal` (the table above), `fast`, or
+`ste100`. The mode is kept in `EXEC/settings.json`, the same file the container
+uses, and the helper reads it for you: `mdsync mode <id> <stage>` prints
+
+```
+<stage>: <mode> -- skill <skill>, template <template>
+```
+
+and a spec or plan run uses that skill and template instead of the table's. They
+are the mode's own: `md-specification-fast` with
+`.majordomo/templates/spec-template-fast.md`, `md-planning-fast` with
+`.majordomo/templates/plan-template-fast.md`, and the `-ste100` ones likewise.
+
+- `/md-sdlc:start ... --fast` runs `mdsync mode <id> fast`: spec and plan in fast
+  mode for this execution.
+- `/md-sdlc:spec --fast` or `--normal` (and the same for `/md-sdlc:plan`) uses
+  that mode for this run. Once `mdsync end` has saved the version,
+  `mdsync mode <id> <stage> <mode>` records it, so the stage's later runs and
+  `/md-sdlc:feedback` keep it. A run that saves nothing changes nothing.
+- `/md-sdlc:feedback` on spec or plan uses the stage's recorded mode.
+
+**Fast mode** writes the same artifacts, with the same sections, with less
+process. Its skills read the short `fast-common.md` instead of `common.md`. The
+spec reads only the feature area and records it in a Repository Context
+section. The plan starts from that section, still analyses the technical setup
+in full, and checks every caller of the code it changes. The prompt asks for all
+blocking questions at once and a one-line reply (§6).
+
+**Effort.** A fast execution runs every generation stage at low reasoning
+effort, and every review at the session's own effort, like the container (which
+passes `--effort low` to the same runs):
+
+- **spec and plan:** both fast skills set `effort: low` in their frontmatter.
+  Claude Code runs them at low effort for the rest of the turn they run in.
+- **ut-cases, implementation and unit-test** (and `/md-sdlc:feedback` on them):
+  they have no fast skill, so their command runs `mdsync mode <id>`, and when it
+  prints `execution: fast` (the execution was started with `--fast`) it first
+  invokes the `low-effort` skill. That skill does no work: its `effort: low`
+  switches the rest of the turn to low effort, the implementation's sub-agent
+  (§6b) included.
+- **Reviews** never invoke it, so they keep the session's effort.
+
+The session's own effort comes back at the next turn by itself.
+`CLAUDE_CODE_EFFORT_LEVEL`, when set, overrides all of this. An execution that
+uses fast mode for one stage only (`/md-sdlc:spec --fast`) is not a fast
+execution: only that stage runs at low effort.
 
 The artifact path of a stage is `EXEC/<stage>/<artifact>`. The **earlier
 artifacts** of a stage are the artifact paths of the stages before it, in
@@ -163,6 +220,7 @@ Link: <parent.url>
 
 Instructions:
 - Use this repo/plugin's <generation skill> skill for this stage.
+- Fill exactly this template: <template>. The other *-template-*.md files in that folder belong to other modes: do not use them.
 - Write the <stage> artifact to exactly this path: <artifact path>
 - If <artifact path> already exists, read it and revise it instead of starting over.
 - Earlier stages' artifacts you should build on: <stage> (<path>), <stage> (<path>), ...
@@ -185,6 +243,21 @@ leave out ` -- <parent.title>` or ` (<parent.url>)` when that value is empty.
 The container builds the same lines (majordomo-ai-sdlc's
 `server/controller/sdlc/adapter/headless.py`, `parent_issue_lines` and
 `parent_issue_rules`).
+
+The "Fill exactly this template" line is there for `spec` and `plan` only,
+with `<template>` and `<generation skill>` from the stage's mode (§3a):
+`.majordomo/templates/spec-template.md` for a normal `spec`,
+`.majordomo/templates/spec-template-fast.md` for a fast one, and so on. The
+container builds the same line (`headless.py`, `stage_template`).
+
+**In fast mode** (§3a), two lines change, word for word:
+
+- the "ambiguous" line becomes
+  `- If you need information that the work item, the earlier artifacts and the repository cannot give, do NOT write the file yet: ask ALL your blocking questions at once, as one numbered list, and stop there. Record smaller unknowns as assumptions instead of asking.`
+- the "Keep your final reply short" line becomes
+  `- Your final reply is either your numbered questions, or exactly one line: "Written: <artifact path>". No summary: the file is the result.`
+
+The container builds the same lines (`headless.py`, `FAST_QUESTION_RULE`).
 
 The "earlier artifacts" line is left out when there are none. For `plan`,
 `ut-cases` and `implementation`, add this line after it, because those skills
@@ -220,12 +293,54 @@ user's own feedback on the current draft), followed by:
 The above is the user's feedback on the <stage> artifact you wrote. Instructions:
 - Incorporate it and update the <stage> artifact in place at exactly this path: <artifact path>
 - Address what the feedback asks for; do not redo unrelated work.
+- Keep the structure of exactly this template: <template>. The other *-template-*.md files in that folder belong to other modes: do not use them.
 - If the feedback is ambiguous or you need more information, do NOT change the file: ask one clear, specific clarifying question and stop there.
 - Keep your final reply short: your clarifying question, or a brief confirmation that <artifact path> is updated plus a one-paragraph summary of what changed.
 ```
 
+The "Keep the structure of exactly this template" line is there for `spec` and
+`plan` only, with `<template>` as in §6.
+
+**In fast mode** (§3a), the "ambiguous" line becomes
+`- If the feedback is ambiguous or you need more information, do NOT change the file: ask ALL your questions at once, as one numbered list, and stop there.`
+and the "Keep your final reply short" line becomes
+`- Your final reply is either your numbered questions, or exactly one line: "Updated: <artifact path>". No summary: the file is the result.`
+
 For `implementation`, add the two `implementation` lines of §6 before the
-"ambiguous" line, word for word.
+"ambiguous" line, word for word, and run it in a sub-agent (§6b).
+
+## 6b. Implementation in a sub-agent
+
+The implementation runs in a **sub-agent**, not in this session. By the time it
+runs, this session usually holds the whole conversation of the earlier stages
+(start, spec, plan, ut-cases, their reviews). The implementation needs none of
+it, since everything it uses is in files under `EXEC/`, but it would re-read all
+of it on every step. A sub-agent starts with only its task, so each step reads
+far less.
+
+1. Start **one** sub-agent in the foreground and wait for it: in Claude Code the
+   Agent tool with the `general-purpose` type, in Codex `spawn_agent`. Its task
+   is the line `Invoke the md-implementation skill with this prompt:`, followed
+   by the full generation prompt of §6 for `implementation` (or, for
+   `/md-sdlc:feedback`, the feedback prompt of §6a), followed by these two lines:
+
+   ```
+   - You are a sub-agent and cannot ask the user anything. If you need an answer from the user, do NOT write the summary: stop and return your questions as one numbered list.
+   - When you finish, return only: the summary path, the verification reports you wrote, and one paragraph on what was implemented and what is not verified.
+   ```
+
+2. If it returns questions, ask the user (structured questions where your agent
+   has them, else plain text). Then send the answers to the **same** sub-agent
+   (Claude Code: `SendMessage` to it). If that is not possible, start a new one
+   with the same task plus `The user already answered your questions:` and the
+   questions with their answers.
+3. Its permission prompts reach the user as usual. Do not repeat its work in
+   this session: after it returns, only run the command's own checks.
+
+Only when your agent has no sub-agents at all, run the skill in this session
+as before. `mdsync begin` and `mdsync end` stay in this session: `end` counts
+the sub-agent's tokens too, from the files Claude Code writes beside the
+session's transcript (§9). For Codex it counts only this session's turns.
 
 ## 7. Review prompt
 
@@ -298,10 +413,11 @@ stdlib Python script in this plugin, built on the container's own sync code:
 | `mdsync id [<id>]` | first step of every other command: prints the execution id, given or from the branch `sdlc-<id>` (§1) |
 | `mdsync begin <id> <stage>` | right **before** a stage's generation skill runs (a stage command, or `/md-sdlc:feedback`): records the inputs it will read. Spec runs add `--refresh-issue`: fetch the issue again into `issue.json` first (§4) |
 | `mdsync hold <id> implementation` | instead of `end`, for an implementation run with `--no-commit` (§5): records the run's model and tokens now, as `end` would, so the user's own turns afterwards are not counted, and puts the agent's stray branch back onto `sdlc-<id>` as `end` does; leaves the code uncommitted and saves no version. A later `end` commits and saves the version with the tokens recorded here |
-| `mdsync end <id> <stage>` | right **after** the artifact is written: records the version (for `implementation`, commits the code on `sdlc-<id>` first, and refuses, saving nothing, when HEAD is on another branch) and reports the run to Majordomo, with the model and tokens of this session's turns since `begin`, read from the agent's session transcript (Claude Code or Codex) from the position `begin` recorded in it (one run per model; zeros and a warning if it can't be read) |
+| `mdsync end <id> <stage>` | right **after** the artifact is written: records the version (for `implementation`, commits the code on `sdlc-<id>` first, and refuses, saving nothing, when HEAD is on another branch) and reports the run to Majordomo, with the model and tokens of this session's turns since `begin`, read from the agent's session transcript (Claude Code or Codex) from the position `begin` recorded in it, plus, in Claude Code, the turns of the session's sub-agents since `begin` (§6b) (one run per model; zeros and a warning if it can't be read) |
 | `mdsync reviewed <id> <stage>` | after a scored review wrote `review.md` and `rubric.json`; its tokens are those since the version was saved (or last reviewed), counted from the transcript position `end` / `reviewed` left in `.pending/<stage>.mark.json`, on one run for the model that wrote the most |
 | `mdsync sync <id> [stage]` | `/md-sdlc:sync` (for `implementation`, pushes exactly its commit to `sdlc-<id>` first) |
 | `mdsync raise-pr <id>` | `/md-sdlc:raise-pr`: push `sdlc-<id>`, open its PR (GitHub or Bitbucket API), record it in Majordomo |
+| `mdsync mode <id> [spec\|plan] [normal\|fast\|ste100]` | show the mode, skill and template of spec and plan (§3a); with a mode, record it first (no stage: both). With no stage it also prints `execution: <mode>`, the execution's own mode |
 | `mdsync status <id>` | `/md-sdlc:status` |
 | `mdsync restore <id>` | fetch Majordomo's latest files of every stage |
 | `mdsync login [--url U] [--start \| --wait \| --device [--wait]] [--provider P]`, `mdsync logout`, `mdsync whoami` | `/md-sdlc:login` (`--start` prints the sign-in link and exits; `--wait` then opens the browser and waits) |

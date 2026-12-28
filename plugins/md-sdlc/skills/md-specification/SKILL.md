@@ -91,6 +91,9 @@ Then:
    background section ("Parent issue: <ref> -- <title> (<url>)").
 3. Write the spec to `.majordomo/execution/<id>/spec/spec.md` instead of the
    path in §7 step 9, so the helper finds it.
+   Fill exactly `.majordomo/templates/spec-template.md`. The other
+   `*-template-*.md` files in that folder belong to other modes: do not use
+   them.
 4. When it is written, run `python <helper> end <id> spec` and show its
    output: it saves the spec as a new version. If you asked a clarifying
    question and the user abandons the run, do not run `end`; the helper's next

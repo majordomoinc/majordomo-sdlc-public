@@ -24,6 +24,9 @@ branch rule, the generation prompt and the helper used below.
    stop and tell the user to run `/md-sdlc:start <issue-id>` first.
 3. Apply the branch rule (layout.md §5).
 4. Run `mdsync begin <id> ut-cases`.
+   Then run `mdsync mode <id>`. If it prints `execution: fast`, invoke the
+   `low-effort` skill now (layout.md §3a): the rest of this command then runs
+   at low effort.
 5. Invoke the `md-unit-test-case-generation` skill with the generation prompt
    of layout.md §6 for stage `ut-cases` (artifact
    `EXEC/ut-cases/unit-test-cases.md`), listing the earlier artifacts that

@@ -22,6 +22,15 @@ holds the session id and a byte offset of a complete line. When it can't be used
 session's file, a file shorter than the offset, or no mark) the window falls back to
 timestamps, which are only accurate to the second.
 
+Sub-agents. A stage can run its work in a sub-agent with a fresh context (/md-sdlc:implement
+does). Claude Code writes each sub-agent's turns to its own file beside the session's,
+
+    <config dir>/projects/<project>/<session id>/subagents/agent-<agent id>.jsonl
+
+in the same line format. `collect` adds the responses of every such file that ended inside
+the run's time window (since the given time, up to now): a sub-agent's file is new for each
+sub-agent, so there is no position to mark in it. Without a start time it counts none.
+
 Codex (`agent` == "codex") writes its session to
 
     <codex home>/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl   (codex home: $CODEX_HOME or ~/.codex)
@@ -280,20 +289,41 @@ def read_codex_usage(path: str, since: datetime, until: datetime,
             prev = cur
     return totals
 
+def subagent_transcripts(path: str) -> List[str]:
+    """The sub-agent transcripts of the Claude Code session whose transcript is `path`."""
+    base = path[:-len(".jsonl")] if path.endswith(".jsonl") else path
+    return sorted(glob.glob(os.path.join(glob.escape(os.path.join(base, "subagents")), "agent-*.jsonl")))
+
+
+def _add(totals: Dict[str, Dict[str, int]], more: Mapping[str, Mapping[str, int]]) -> None:
+    for model, fields in more.items():
+        t = totals.setdefault(model, dict.fromkeys(_FIELDS.values(), 0))
+        for k, n in fields.items():
+            t[k] = t.get(k, 0) + n
+
+
 def collect(root: str, env: Mapping[str, str], since: Optional[datetime],
             at: Optional[Mapping[str, object]] = None) -> Tuple[Optional[Dict[str, Dict[str, int]]], str, str]:
     """(totals per model, session id, "") or (None, "", why it couldn't be read). The window
-    starts at the mark `at` when it fits this transcript, else at the time `since`."""
+    starts at the mark `at` when it fits this transcript, else at the time `since`. For Claude
+    Code it also counts the session's sub-agents' responses since `since` (none without it)."""
+    started = since
     since = since or datetime.fromtimestamp(0, timezone.utc)
     path = find_transcript(root, env, since)
     codex = agent(env) == "codex"
     if not path:
         return None, "", f"no {'Codex' if codex else 'Claude Code'} transcript found for this session"
+    until = datetime.now(timezone.utc)
     try:
-        totals = (read_codex_usage if codex else read_usage)(
-            path, since, datetime.now(timezone.utc), after=_usable(at, path))
+        totals = (read_codex_usage if codex else read_usage)(path, since, until, after=_usable(at, path))
     except OSError as e:
         return None, "", f"couldn't read the transcript ({e})"
+    if not codex and started is not None:
+        for sub in subagent_transcripts(path):
+            try:
+                _add(totals, read_usage(sub, started, until))
+            except OSError:
+                continue                                # one unreadable sub-agent file is skipped
     if not totals:
         return None, "", "the transcript has no model turns in this stage's window"
     return totals, _session_id(path), ""

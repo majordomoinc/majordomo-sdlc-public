@@ -1,15 +1,16 @@
 ---
 name: start
 description: 'Direct-User: get or create the execution for a repo and issue in Majordomo (mode direct-user), check out sdlc-<id>, and cache the issue in .majordomo/execution/<id>/issue.json.'
-argument-hint: '[repo-url] <issue-id> [target-branch]'
+argument-hint: '[repo-url] <issue-id> [target-branch] [--fast]'
 disable-model-invocation: true
 ---
 
 # /md-sdlc:start
 
-Usage: `/md-sdlc:start [repo-url] <issue-id> [target-branch]`
+Usage: `/md-sdlc:start [repo-url] <issue-id> [target-branch] [--fast]`
 
 Example: `/md-sdlc:start 1 main` (issue 1, target branch `main`, this repo's origin).
+`/md-sdlc:start 1 main --fast` also runs spec and plan in fast mode (layout.md §3a).
 
 Arguments: $ARGUMENTS
 
@@ -19,7 +20,9 @@ substitute it -- the arguments are the text the user typed after the command.)
 Read [layout.md](../layout.md) first, in particular §9 (the helper) and §10
 (login, credentials and Majordomo).
 
-1. Take the arguments in order: optionally the working repo URL, the issue id
+1. Take out `--fast` if it is there (anywhere in the arguments); any other
+   argument starting with `--` is an error: print the usage line and stop.
+   Take the remaining arguments in order: optionally the working repo URL, the issue id
    (a GitHub or Bitbucket issue number such as `42`, or a Jira key such as
    `PROJ-123`), and
    optionally the target branch to work from and open the PR against. The
@@ -57,8 +60,10 @@ Read [layout.md](../layout.md) first, in particular §9 (the helper) and §10
    show its `error:` line (it says what to fix, such as a token without read
    access to the parent issue's repository) and stop: no `issue.json` is
    written, and running this command again fetches it.
-4. If `EXEC/issue.json` has an empty `title` and `body` (no Jira settings for
+4. With `--fast`, run `mdsync mode <id> fast` and show its output: spec and plan
+   run in fast mode for this execution (layout.md §3a).
+5. If `EXEC/issue.json` has an empty `title` and `body` (no Jira settings for
    a key, or a repo host other than GitHub or Bitbucket), ask the user to paste the issue's title and
    description and write them into `issue.json`.
-5. Reply with the execution id, the branch, and the next command:
-   `/md-sdlc:spec <id>`.
+6. Reply with the execution id, the branch, the mode when it is fast, and the
+   next command: `/md-sdlc:spec <id>`.

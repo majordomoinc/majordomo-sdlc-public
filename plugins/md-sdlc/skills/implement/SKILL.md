@@ -1,6 +1,6 @@
 ---
 name: implement
-description: 'Direct-User: run the implementation stage with md-implementation on branch sdlc-<id>, write .majordomo/execution/<id>/implementation/implementation-summary.md and the verification reports, and commit the code on sdlc-<id> (or, with --no-commit, leave it uncommitted for the user to look over and commit later with --commit).'
+description: 'Direct-User: run the implementation stage with md-implementation, in a sub-agent with a fresh context, on branch sdlc-<id>, write .majordomo/execution/<id>/implementation/implementation-summary.md and the verification reports, and commit the code on sdlc-<id> (or, with --no-commit, leave it uncommitted for the user to look over and commit later with --commit).'
 argument-hint: '[execution-id] [--no-commit | --commit]'
 disable-model-invocation: true
 ---
@@ -41,12 +41,16 @@ lines) and the helper used below.
    stop and tell the user to run `/md-sdlc:implement <id>` (or with
    `--no-commit`) first.
 4. Run `mdsync begin <id> implementation`.
-5. Invoke the `md-implementation` skill with the generation prompt of
-   layout.md §6 for stage `implementation` (artifact
+   Then run `mdsync mode <id>`. If it prints `execution: fast`, invoke the
+   `low-effort` skill now (layout.md §3a): the rest of this command then runs
+   at low effort, the sub-agent of step 5 included.
+5. In a sub-agent (layout.md §6b), invoke the `md-implementation` skill with
+   the generation prompt of layout.md §6 for stage `implementation` (artifact
    `EXEC/implementation/implementation-summary.md`), listing the earlier
    artifacts that exist, stating that they are approved, and including both
-   implementation-only lines. The skill itself creates no branch, commit,
-   push or pull request.
+   implementation-only lines. Wait for it; if it returns questions, ask the
+   user and pass the answers back (§6b). The skill itself creates no branch,
+   commit, push or pull request.
 6. When the skill finishes, check that
    `EXEC/implementation/implementation-summary.md` exists and that
    `EXEC/verification-reports/` holds `compiler-report.txt`,
